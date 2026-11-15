@@ -4,7 +4,7 @@
 
 | File | Purpose | Status |
 |---|---|---|
-| `.github/workflows/ci.yml` | ruff, pytest (with a pgvector service), Helm lint/template for dev+prod, build api+worker images, Trivy (image, filesystem, Helm chart), secret scan, actionlint | Written and linted with `actionlint`; **not executed on GitHub**. Every check it runs was run locally in an equivalent form (see below). |
+| `.github/workflows/ci.yml` | ruff, pytest (with a pgvector service), Helm lint/template for dev+prod, build api+worker images, Trivy (image, filesystem, Helm chart), secret scan, actionlint | Written and linted with `actionlint`. **Run #1 on commit 37caa83 passed all jobs on GitHub (1m57s).** Every check it runs was also run locally in an equivalent form (see below). |
 | `.github/workflows/deploy.yml` | Manual (`workflow_dispatch`) deploy: CI gate → publish images tagged with the commit SHA → deploy **dev** → smoke test → **approval** → deploy **prod** → smoke test | Written and linted; **not executed on GitHub**. |
 | `scripts/helm-deploy.sh` | The deploy + smoke test + rollback logic used by the workflow | **Run for real against a local k3d cluster** (4 scenarios, below). |
 | `scripts/secret-scan.sh`, `scripts/trivy-local.sh` | Local equivalents of the CI scans (Docker only) | Run for real. |

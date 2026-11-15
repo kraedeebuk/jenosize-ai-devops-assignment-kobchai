@@ -209,10 +209,11 @@ but the app is wrong, run `helm test`; on failure `helm history jenie-helpdesk -
 `helm rollback jenie-helpdesk <revision> -n jenie-dev --wait`. `scripts/helm-deploy.sh dev|prod` does
 upgrade + rollout check + smoke test + explicit rollback (tested on k3d in 4 scenarios).
 
-**CI/CD** (`.github/workflows/`, written and linted with `actionlint`, **never executed on GitHub**):
-`ci.yml` = ruff, pytest, Helm lint/template (dev+prod), image builds, Trivy, secret scan.
+**CI/CD** (`.github/workflows/`, written and linted with `actionlint`):
+`ci.yml` = ruff, pytest, Helm lint/template (dev+prod), image builds, Trivy, secret scan. It has run on GitHub: run #1 on commit 37caa83 passed all jobs (1m57s).
+**`deploy.yml` has never been executed on GitHub.**
 `deploy.yml` = manual: CI gate → publish SHA-tagged images → deploy dev → *protected* `prod`
-environment (required reviewers are a GitHub setting that must be configured) → deploy prod. A
+environment (required reviewers are a GitHub setting and are **not configured**; the environment is only restricted to `main`) → deploy prod. A
 GitHub-hosted runner cannot reach a local k3d, so this workflow does **not** deploy to your laptop;
 see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
@@ -305,7 +306,7 @@ See [SECURITY.md](SECURITY.md) §4.
 * **Mock LLM** and **estimated** tokens. `LLM_PROVIDER` is a working switch (registry in `api/app/services/answer_provider.py`, tested with a test-only stand-in) but **no real provider is implemented**; quality evaluation is a 9-query sanity check.
 * **Rate limiting is per process**, not global.
 * **WAF is a design proposal only**; nothing is deployed.
-* **GitHub workflows were never run on GitHub**; the protected `prod` environment is not configured;
+* **`deploy.yml` was never run on GitHub** (`ci.yml` run #1 on commit 37caa83 passed); the `prod` environment is restricted to `main` but has **no required reviewers**;
   there is no reachable cluster for `deploy.yml`.
 * **Trivy:** 0 HIGH/CRITICAL findings with an available fix; **11 unique HIGH Debian CVEs without an
   upstream fix remain** in the images (listed in SECURITY.md).

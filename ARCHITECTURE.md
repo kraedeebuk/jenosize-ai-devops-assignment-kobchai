@@ -128,8 +128,8 @@ flowchart LR
 ```
 
 Status: the Helm logic (`scripts/helm-deploy.sh`) and every check in `ci.yml` were run locally against k3d.
-The **workflows themselves have not run on GitHub**, there is no cluster reachable from GitHub, and
-the `prod` approval gate is a repository setting that is not configured. Deployment is a rolling
+`ci.yml` has run on GitHub (run #1 on commit 37caa83 passed all jobs, 1m57s). `deploy.yml` has **never run on GitHub**, there is no cluster reachable from GitHub, and
+the `prod` environment is restricted to `main` but has no required reviewers, so there is no approval gate yet. Deployment is a rolling
 update (`maxSurge 1`, `maxUnavailable 0`, readiness gating, `preStop` + 30 s grace) and is **not**
 zero-downtime as measured (~1 s of dropped requests on k3d with NetworkPolicy).
 

@@ -9,7 +9,7 @@ Legend: ✅ done and verified · 🟡 partly, or verified only locally / by lint
 
 | Requirement | Status | Note |
 |---|---|---|
-| GitHub repo | 🟡 | Repository prepared locally with a single commit and `origin` set to `https://github.com/kraedeebuk/jenosize-ai-devops-assignment-kobchai.git`. **Nothing has been pushed** and the workflows have **never run on GitHub** |
+| GitHub repo | 🟡 | Repository prepared locally with a single commit and `origin` set to `https://github.com/kraedeebuk/jenosize-ai-devops-assignment-kobchai.git`. `ci.yml` run #1 on commit 37caa83 **passed on GitHub** (1m57s); `deploy.yml` has **never run on GitHub** |
 | README | ✅ | `README.md` |
 | Architecture diagram | ✅ | `ARCHITECTURE.md`: 4 Mermaid blocks render with mermaid-cli (syntax checked locally; **not yet viewed on GitHub**) |
 | Deployed demo URL **or** local docker-compose | ✅ (B) | docker-compose path verified from a fresh clone; **no deployed URL** (option A not done) |
@@ -27,10 +27,10 @@ Legend: ✅ done and verified · 🟡 partly, or verified only locally / by lint
 | 1 | Secrets management strategy | 🟡 | Strategy documented (k8s Secret now; Secrets Manager + External Secrets proposed). SOPS / Sealed Secrets / ESO are **not implemented** |
 | 1 | DR / backups outline | ✅ | SECURITY.md §4 + README §11; backup/restore tested (counts + similarity search). No automation, PITR or drills |
 | 1 | `/infra` folder + README section | ✅ | `infra/helm/...`, chart README, README §9/§12 |
-| 2 | CI: lint + unit tests | 🟡 | `ci.yml` runs ruff + pytest with a pgvector service. **Never executed on GitHub**; same commands pass locally |
-| 2 | Build Docker images | 🟡 | `ci.yml` matrix build. Images build locally; the workflow job itself never ran |
+| 2 | CI: lint + unit tests | 🟡 | `ci.yml` runs ruff + pytest with a pgvector service. Run #1 on commit 37caa83 passed on GitHub (1m57s); same commands pass locally |
+| 2 | Build Docker images | 🟡 | `ci.yml` matrix build. Images build locally; the CI build job passed in run #1 on GitHub |
 | 2 | Security scanning (Trivy) | 🟡 | Trivy fs/chart/image in `ci.yml` (SHA-pinned action); run for real locally via `scripts/trivy-local.sh`: 0 fixable HIGH/CRITICAL, 11 unfixed HIGH OS CVEs documented |
-| 2 | Deploy to env or simulate in local k8s | 🟡 | `deploy.yml` (dev → protected prod) written and linted; deploy logic (`scripts/helm-deploy.sh`) run on k3d in 4 scenarios. Workflow never run; `prod` approval gate is an unconfigured GitHub setting; no cluster reachable from GitHub |
+| 2 | Deploy to env or simulate in local k8s | 🟡 | `deploy.yml` (dev → protected prod) written and linted; deploy logic (`scripts/helm-deploy.sh`) run on k3d in 4 scenarios. `deploy.yml` never run; `prod` environment is restricted to `main` but has no required reviewers (no approval gate); no cluster reachable from GitHub |
 | 2 | Versioned artifacts / tagging strategy | 🟡 | git-SHA tags published by `deploy.yml` (not run). Semver is a documented policy; **not automated** |
 | 2 | `.github/workflows/*` + short explanation | ✅ | `docs/DEPLOYMENT.md`, README §8-§9 |
 | 3 | One of Blue/Green, Canary, Rolling | ✅ | Rolling (`maxSurge 1`, `maxUnavailable 0`) |
@@ -44,7 +44,7 @@ Legend: ✅ done and verified · 🟡 partly, or verified only locally / by lint
 | 4 | "Dashboard tied to SLOs" (rubric) | 🟡 | `docs/SLO.md` defines availability (99.5 %) and `/ask` latency (95 % ≤ 1 s) SLOs, error budget, and maps each alert to them; two burn-rate alerts added and covered by promtool tests (incl. broken-rule mutations) and a live outage run; dashboard has SLI + burn-rate panels. Gaps: targets are proposals not derived from real traffic, no 30-day data (7-day retention), no Alertmanager, new panels not inspected visually |
 | 4 | Tracing (optional) | ❌ | No OpenTelemetry/tracing |
 | 5 | No secrets in repo | ✅ | `.env` ignored; `scripts/secret-scan.sh` (gitleaks + Trivy) PASS, positive-control tested |
-| 5 | Dependency scan in CI | 🟡 | In `ci.yml` (never run on GitHub); run locally |
+| 5 | Dependency scan in CI | 🟡 | In `ci.yml` (run #1 on commit 37caa83 passed on GitHub); also run locally |
 | 5 | Minimal permissions / RBAC | ✅ | workflow `contents: read`, per-job grants; SA without token; container hardening |
 | 5 | Rate limiting | ✅ | in-process, per pod; behaviour measured (≈ N × limit) |
 | 5 | WAF idea (outline ok) | ✅ | proposal in SECURITY.md; **not deployed** |
@@ -81,7 +81,7 @@ Legend: ✅ done and verified · 🟡 partly, or verified only locally / by lint
 | Area (weight) | Strengths | Weaknesses to be aware of |
 |---|---|---|
 | IaC & environments (20%) | one chart, dev/prod values, NetworkPolicy tested, scaling story written, HPA tested | no Terraform/cloud modules; prod not on a real cluster; DB is a single demo pod |
-| CI/CD (20%) | scans, SHA-pinned actions, least privilege, tested deploy+rollback script | **workflows never ran on GitHub**; no approval gate configured; no semver release automation; no real deploy target |
+| CI/CD (20%) | scans, SHA-pinned actions, least privilege, tested deploy+rollback script | **`deploy.yml` never ran on GitHub**; no approval gate (no required reviewers on `prod`); no semver release automation; no real deploy target |
 | Observability (20%) | JSON logs, histogram p95, alert tests, dashboard, SLO document with burn-rate alerts | no Alertmanager, SLO targets are proposals (no real traffic, 7-day retention), no tracing |
 | Security (15%) | secret scanning, hardening, rate limit, Trivy findings reviewed | no auth, no TLS, WAF not deployed, 11 unfixed HIGH OS CVEs, no lock file with hashes |
 | AI workload readiness (15%) | RAG pipeline, pgvector, eval script, latency and token-proxy metrics | mock LLM; tiny corpus; 9-query check; no caching; provider switch exists but only `mock` is implemented |
@@ -107,6 +107,6 @@ Legend: ✅ done and verified · 🟡 partly, or verified only locally / by lint
 ## Known weak points (summary)
 
 Not zero-downtime · no HA/DR · no auth/TLS · no Alertmanager · SLOs only proposed (no real traffic) · no tracing · per-pod rate
-limit · workflows unexecuted (never run on GitHub) · no deployed URL · repository not pushed ·
+limit · `deploy.yml` never run on GitHub · no deployed URL ·
 11 unfixed HIGH OS CVEs · not tested: external DB, multi-node, TLS, the
 AWS outline.

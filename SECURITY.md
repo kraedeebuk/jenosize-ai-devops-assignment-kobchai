@@ -76,8 +76,8 @@ compliance (GDPR etc.).
 ### 3.4 Dependency and image scanning
 
 Trivy **0.76.2**, run for real on 2026-11-15. Locally with `scripts/trivy-local.sh` (Docker image
-`aquasec/trivy`), and in CI via `aquasecurity/trivy-action` (`.github/workflows/ci.yml`; **the CI
-run has not executed on GitHub**). Gate: fail on HIGH/CRITICAL that **have a fix**.
+`aquasec/trivy`), and in CI via `aquasecurity/trivy-action` (`.github/workflows/ci.yml`; **CI run #1 on commit 37caa83
+passed on GitHub, 1m57s**). Gate: fail on HIGH/CRITICAL that **have a fix**.
 
 | Scan | Result |
 |---|---|
