@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "jenie.fullname" . }}-config
+  labels:
+    {{- include "jenie.labels" . | nindent 4 }}
+data:
+  EMBEDDING_MODEL: {{ .Values.config.embeddingModel | quote }}
+  EMBEDDING_DIM: {{ .Values.config.embeddingDim | quote }}
+  CHUNK_SIZE: {{ .Values.config.chunkSize | quote }}
+  CHUNK_OVERLAP: {{ .Values.config.chunkOverlap | quote }}
+  TOP_K: {{ .Values.config.topK | quote }}
+  MIN_SCORE: {{ .Values.config.minScore | quote }}
+  LOG_LEVEL: {{ .Values.config.logLevel | quote }}
+  LLM_PROVIDER: {{ .Values.config.llmProvider | quote }}
+  RATE_LIMIT_ENABLED: {{ .Values.config.rateLimit.enabled | quote }}
+  RATE_LIMIT_ASK_PER_MINUTE: {{ .Values.config.rateLimit.askPerMinute | quote }}
+  RATE_LIMIT_INGEST_PER_MINUTE: {{ .Values.config.rateLimit.ingestPerMinute | quote }}
+  RATE_LIMIT_TRUST_FORWARDED_FOR: {{ .Values.config.rateLimit.trustForwardedFor | quote }}

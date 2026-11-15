@@ -1,0 +1,63 @@
+# Production-shaped values. Install:
+#   helm upgrade --install jenie-helpdesk infra/helm/jenie-helpdesk -n jenie-prod --create-namespace \
+#     -f infra/helm/jenie-helpdesk/values-prod.yaml --set image.tag=<git-sha> --rollback-on-failure --timeout 5m
+#
+# NOTE: the in-chart PostgreSQL below is a single-replica demo database. A real production
+# deployment should use a managed PostgreSQL (with pgvector): set postgres.enabled=false,
+# store DATABASE_URL in the Secret, and set networkPolicy.externalDatabaseCidr.
+environment: prod
+
+image:
+  tag: "" # intentionally empty: must be supplied (immutable git SHA); the chart refuses to render without it
+  pullPolicy: IfNotPresent
+
+config:
+  logLevel: INFO
+  rateLimit:
+    trustForwardedFor: true # one trusted proxy (the ingress controller) is in front of the API
+
+api:
+  replicaCount: 2
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: true
+    minAvailable: 1
+  # Spread replicas across nodes where possible.
+  affinity:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: jenie-helpdesk
+                app.kubernetes.io/component: api
+
+postgres:
+  persistence:
+    size: 5Gi
+  resources:
+    requests: {cpu: 250m, memory: 512Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+ingress:
+  enabled: true
+  className: "" # e.g. traefik / nginx
+  host: helpdesk.example.com # placeholder
+  tls: [] # add a TLS secret / cert-manager issuer for a real deployment
+
+networkPolicy:
+  enabled: true
+  # Allow the cluster's ingress controller (namespace name varies by distribution).
+  apiAllowFrom:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system

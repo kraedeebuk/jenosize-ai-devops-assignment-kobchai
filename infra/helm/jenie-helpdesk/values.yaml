@@ -1,0 +1,110 @@
+# Shared defaults. Environment differences live in values-dev.yaml / values-prod.yaml.
+# NEVER put secret values in any values file; see `secrets` below.
+
+nameOverride: ""
+fullnameOverride: ""
+environment: dev # label only
+
+image:
+  apiRepository: jenie-helpdesk-api
+  workerRepository: jenie-helpdesk-worker
+  # REQUIRED: an immutable tag, e.g. the git commit SHA (--set image.tag=$(git rev-parse --short HEAD)).
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# Secrets are NOT created by this chart. Create the Secret out-of-band (kubectl, sealed-secrets,
+# External Secrets Operator, ...) and reference it by name. Expected keys:
+#   POSTGRES_PASSWORD  (postgres.enabled=true; use a URL-safe value, it is embedded in DATABASE_URL)
+#   DATABASE_URL       (postgres.enabled=false; full URL of the external database)
+secrets:
+  existingSecret: jenie-helpdesk-secrets
+  passwordKey: POSTGRES_PASSWORD
+  externalDatabaseUrlKey: DATABASE_URL
+
+# Non-secret application settings -> ConfigMap
+config:
+  embeddingModel: BAAI/bge-small-en-v1.5
+  embeddingDim: 384 # must match the model; ingestion and queries share it
+  chunkSize: 800
+  chunkOverlap: 100
+  topK: 4
+  minScore: 0.6
+  logLevel: INFO
+  # Answer provider switch (LLM_PROVIDER). Only "mock" exists; any other value stops the API at startup.
+  llmProvider: mock
+  # In-process per-client limits (see SECURITY.md: not shared across replicas).
+  rateLimit:
+    enabled: true
+    askPerMinute: 60
+    ingestPerMinute: 5
+    # Use the last X-Forwarded-For entry. Only with exactly one trusted proxy (the ingress
+    # controller) in front; otherwise clients could pick their own bucket.
+    trustForwardedFor: false
+
+api:
+  replicaCount: 1
+  port: 8000
+  strategy:
+    maxSurge: 1
+    maxUnavailable: 0
+  # preStop sleep lets the Service drop the pod from endpoints before uvicorn begins its
+  # graceful shutdown (--timeout-graceful-shutdown 20). 5 + 20 < 30.
+  preStopSleepSeconds: 5
+  terminationGracePeriodSeconds: 30
+  resources:
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {cpu: "1", memory: 1Gi}
+  podAnnotations: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 4
+    targetCPUUtilizationPercentage: 70
+  pdb:
+    enabled: false
+    minAvailable: 1
+
+# One-shot indexer, run as a Helm post-install/post-upgrade hook. Idempotent (unchanged docs skipped).
+indexer:
+  enabled: true
+  backoffLimit: 4
+  activeDeadlineSeconds: 600
+  resources:
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+# Demo PostgreSQL (single-replica StatefulSet). For production prefer a managed database:
+# set postgres.enabled=false and provide DATABASE_URL in the existing Secret.
+postgres:
+  enabled: true
+  image: pgvector/pgvector:pg16
+  user: jenie
+  database: jenie
+  persistence:
+    size: 1Gi
+    storageClass: "" # "" = cluster default
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 512Mi}
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  # Explicit allowlist: only these paths are routed from outside. /metrics (internal scraping)
+  # and /ingest (unauthenticated admin action) are deliberately NOT exposed.
+  paths: [/ask, /healthz, /docs, /openapi.json]
+  annotations: {}
+  tls: []
+
+networkPolicy:
+  enabled: true
+  # Extra peers allowed to reach the API (besides pods in the same namespace), e.g. the ingress
+  # controller or Prometheus namespaces. Raw NetworkPolicyPeer list.
+  apiAllowFrom: []
+  # Only used when postgres.enabled=false: CIDR of the external database (egress on 5432).
+  externalDatabaseCidr: ""

@@ -1,0 +1,58 @@
+{{- if .Values.indexer.enabled }}
+# One-shot indexer. Runs after every install/upgrade; re-running is safe (unchanged documents are
+# skipped). before-hook-creation removes the previous Job so an upgrade can recreate it (a Job's
+# pod template is immutable). If it fails, the release fails (and --rollback-on-failure reverts).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "jenie.fullname" . }}-indexer
+  labels:
+    {{- include "jenie.labels" . | nindent 4 }}
+    app.kubernetes.io/component: indexer
+  annotations:
+    "helm.sh/hook": post-install,post-upgrade
+    "helm.sh/hook-weight": "5"
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: {{ .Values.indexer.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.indexer.activeDeadlineSeconds }}
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        {{- include "jenie.labels" . | nindent 8 }}
+        app.kubernetes.io/component: indexer
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "jenie.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: indexer
+          image: {{ include "jenie.workerImage" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          envFrom:
+            - configMapRef:
+                name: {{ include "jenie.fullname" . }}-config
+          env:
+            {{- include "jenie.dbEnv" . | nindent 12 }}
+          resources:
+            {{- toYaml .Values.indexer.resources | nindent 12 }}
+          securityContext:
+            {{- include "jenie.containerSecurityContext" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

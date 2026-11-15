@@ -1,0 +1,56 @@
+# `helm test <release>`: post-deployment smoke test from inside the cluster, through the Service.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "jenie.fullname" . }}-smoke-test
+  labels:
+    {{- include "jenie.labels" . | nindent 4 }}
+    app.kubernetes.io/component: smoke-test
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  restartPolicy: Never
+  serviceAccountName: {{ include "jenie.serviceAccountName" . }}
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 10001
+    runAsGroup: 10001
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: smoke
+      image: {{ include "jenie.apiImage" . | quote }}
+      imagePullPolicy: {{ .Values.image.pullPolicy }}
+      env:
+        - name: BASE_URL
+          value: "http://{{ include "jenie.fullname" . }}-api:{{ .Values.api.port }}"
+      command:
+        - python
+        - -c
+        - |
+          import json, os, sys, time, urllib.error, urllib.request
+          base = os.environ["BASE_URL"]
+          # A just-started pod's first connections can be rejected for a few seconds until the
+          # cluster's NetworkPolicy controller has synced (seen on k3s); retry, then fail loudly.
+          start = time.time()
+          for attempt in range(1, 31):
+              try:
+                  r = urllib.request.urlopen(base + "/readyz", timeout=5)
+                  break
+              except (urllib.error.URLError, ConnectionError) as exc:
+                  if attempt == 30:
+                      raise
+                  time.sleep(1)
+          assert r.status == 200, f"readyz {r.status}"
+          print(f"readyz OK after {attempt} attempt(s), {time.time() - start:.1f}s")
+          req = urllib.request.Request(base + "/ask", method="POST",
+              data=json.dumps({"query": "How do I reset my password?"}).encode(),
+              headers={"content-type": "application/json"})
+          body = json.load(urllib.request.urlopen(req, timeout=15))
+          assert body["sources"], "no sources: is the knowledge base indexed?"
+          assert body["provider"] == "mock"
+          print("OK sources=", [s["title"] for s in body["sources"]], "latency_ms=", body["latency_ms"])
+      securityContext:
+        {{- include "jenie.containerSecurityContext" . | nindent 8 }}

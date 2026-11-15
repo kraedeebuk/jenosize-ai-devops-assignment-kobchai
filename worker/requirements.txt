@@ -1,0 +1,2 @@
+# Worker reuses api/app (config, database, embedding); install both files.
+-r ../api/requirements.txt

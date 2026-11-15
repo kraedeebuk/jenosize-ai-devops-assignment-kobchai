@@ -1,0 +1,20 @@
+Jenie Helpdesk AI ({{ .Values.environment }}) installed as release "{{ .Release.Name }}" in namespace "{{ .Release.Namespace }}".
+
+Secrets are NOT managed by this chart. The Secret "{{ .Values.secrets.existingSecret }}" must exist
+BEFORE install/upgrade (pods fail with CreateContainerConfigError otherwise):
+
+{{- if .Values.postgres.enabled }}
+  kubectl -n {{ .Release.Namespace }} create secret generic {{ .Values.secrets.existingSecret }} \
+    --from-literal={{ .Values.secrets.passwordKey }}="$(openssl rand -hex 16)"
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} create secret generic {{ .Values.secrets.existingSecret }} \
+    --from-literal={{ .Values.secrets.externalDatabaseUrlKey }}='postgresql://USER:PASS@HOST:5432/DB'
+{{- end }}
+
+Try it:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "jenie.fullname" . }}-api 8000:{{ .Values.api.port }}
+  curl -s localhost:8000/readyz
+  curl -s -XPOST localhost:8000/ask -H 'content-type: application/json' -d '{"query":"How do I reset my password?"}'
+
+Smoke test inside the cluster:   helm test {{ .Release.Name }} -n {{ .Release.Namespace }}
+Roll back:                       helm rollback {{ .Release.Name }} <revision> -n {{ .Release.Namespace }} --wait

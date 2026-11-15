@@ -1,0 +1,158 @@
+# Unit tests for alerts.yml.  Run:
+#   docker run --rm --entrypoint promtool -v "$PWD/observability/prometheus:/p:ro" \
+#     prom/prometheus:v3.5.0 test rules /p/tests/alerts_test.yml
+rule_files:
+  - ../alerts.yml
+evaluation_interval: 1m
+
+tests:
+  - name: 20% 5xx for 10m fires the error-rate alert
+    interval: 1m
+    input_series:
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="200"}'
+        values: "0+8x15"
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="503"}'
+        values: "0+2x15"
+      - series: 'jenie_http_errors_total{method="POST",route="/ask",status="503"}'
+        values: "0+2x15"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: JenieApiHighErrorRate
+        exp_alerts: []          # condition true but `for: 5m` not yet elapsed
+      - eval_time: 12m
+        alertname: JenieApiHighErrorRate
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Jenie API 5xx error rate above 5%"
+              description: "20% of requests failed over the last 5m."
+
+  - name: healthy traffic does not fire the error-rate alert
+    interval: 1m
+    input_series:
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="200"}'
+        values: "0+10x15"
+      - series: 'jenie_http_errors_total{method="POST",route="/ask",status="503"}'
+        values: "0+0x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: JenieApiHighErrorRate
+        exp_alerts: []
+
+  - name: slow requests (all in the 2.5s bucket) fire the p95 alert
+    interval: 1m
+    input_series:
+      - series: 'jenie_http_request_duration_seconds_bucket{le="1",route="/ask",method="POST"}'
+        values: "0+0x15"
+      - series: 'jenie_http_request_duration_seconds_bucket{le="2.5",route="/ask",method="POST"}'
+        values: "0+10x15"
+      - series: 'jenie_http_request_duration_seconds_bucket{le="+Inf",route="/ask",method="POST"}'
+        values: "0+10x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: JenieApiHighP95Latency
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Jenie /ask p95 latency above 1s"
+              description: "/ask p95 latency is 2.425s over the last 5m."
+
+  - name: fast requests do not fire the p95 alert
+    interval: 1m
+    input_series:
+      - series: 'jenie_http_request_duration_seconds_bucket{le="0.1",route="/ask",method="POST"}'
+        values: "0+10x15"
+      - series: 'jenie_http_request_duration_seconds_bucket{le="1",route="/ask",method="POST"}'
+        values: "0+10x15"
+      - series: 'jenie_http_request_duration_seconds_bucket{le="+Inf",route="/ask",method="POST"}'
+        values: "0+10x15"
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: JenieApiHighP95Latency
+        exp_alerts: []
+
+  - name: scrape target down fires JenieApiDown
+    interval: 1m
+    input_series:
+      - series: 'up{job="jenie-api",instance="api:8000"}'
+        values: "1 1 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: JenieApiDown
+        exp_alerts:
+          - exp_labels: {severity: critical, job: jenie-api, instance: "api:8000"}
+            exp_annotations:
+              summary: "Prometheus cannot scrape the Jenie API"
+              description: "Target api:8000 has been unreachable for 1m."
+
+  # --- availability SLO burn-rate alerts -------------------------------------------------
+  - name: sustained 10% 5xx fires the fast-burn alert (ratio 10% > 7.2%)
+    interval: 1m
+    input_series:
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="200"}'
+        values: "0+9x120"
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="503"}'
+        values: "0+1x120"
+      - series: 'jenie_http_errors_total{method="POST",route="/ask",status="503"}'
+        values: "0+1x120"
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: JenieAvailabilityFastBurn
+        exp_alerts:
+          - exp_labels: {severity: critical, slo: availability}
+            exp_annotations:
+              summary: "/ask availability SLO: fast error-budget burn (>14.4x)"
+              description: "5xx ratio over 1h is 10% (budget allows 0.5%)."
+
+  - name: a 3-minute outage inside a healthy hour does NOT fire fast burn (1h window stays under 7.2%)
+    interval: 1m
+    input_series:
+      # 10 req/min; minutes 60-62 all fail -> 30 errors / 600 requests = 5% over the 1h window
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="200"}'
+        values: "0+10x60 600+0x3 600+10x20"
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="503"}'
+        values: "0+0x60 0+10x3 30+0x20"
+      - series: 'jenie_http_errors_total{method="POST",route="/ask",status="503"}'
+        values: "0+0x60 0+10x3 30+0x20"
+    alert_rule_test:
+      - eval_time: 63m
+        alertname: JenieAvailabilityFastBurn
+        exp_alerts: []
+
+  - name: 5% 5xx for 8h fires slow burn (5% > 3%) but not fast burn (5% < 7.2%)
+    interval: 1m
+    input_series:
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="200"}'
+        values: "0+19x500"
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="503"}'
+        values: "0+1x500"
+      - series: 'jenie_http_errors_total{method="POST",route="/ask",status="503"}'
+        values: "0+1x500"
+    alert_rule_test:
+      - eval_time: 450m
+        alertname: JenieAvailabilitySlowBurn
+        exp_alerts:
+          - exp_labels: {severity: warning, slo: availability}
+            exp_annotations:
+              summary: "/ask availability SLO: slow error-budget burn (>6x)"
+              description: "5xx ratio over 6h is 5% (budget allows 0.5%)."
+      - eval_time: 450m
+        alertname: JenieAvailabilityFastBurn
+        exp_alerts: []
+
+  - name: healthy traffic fires neither burn-rate alert, and 4xx (429/422) is not counted as budget burn
+    interval: 1m
+    input_series:
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="200"}'
+        values: "0+10x500"
+      - series: 'jenie_http_requests_total{method="POST",route="/ask",status="429"}'
+        values: "0+5x500"
+      - series: 'jenie_http_errors_total{method="POST",route="/ask",status="503"}'
+        values: "0+0x500"
+    alert_rule_test:
+      - eval_time: 450m
+        alertname: JenieAvailabilityFastBurn
+        exp_alerts: []
+      - eval_time: 450m
+        alertname: JenieAvailabilitySlowBurn
+        exp_alerts: []

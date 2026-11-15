@@ -1,0 +1,27 @@
+# Local / dev (e.g. k3d). Install:
+#   helm upgrade --install jenie-helpdesk infra/helm/jenie-helpdesk -n jenie-dev --create-namespace \
+#     -f infra/helm/jenie-helpdesk/values-dev.yaml --set image.tag=<tag> --rollback-on-failure --timeout 5m
+environment: dev
+
+image:
+  pullPolicy: IfNotPresent # images are imported into the cluster (k3d image import), not pulled
+
+config:
+  logLevel: INFO
+
+api:
+  replicaCount: 1
+  resources:
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {cpu: "1", memory: 1Gi}
+
+postgres:
+  persistence:
+    size: 1Gi
+
+ingress:
+  enabled: false # use `kubectl port-forward` in dev
+
+# In dev, same-namespace pods reach the API (helm test, port-forward). Add peers here if needed.
+networkPolicy:
+  enabled: true

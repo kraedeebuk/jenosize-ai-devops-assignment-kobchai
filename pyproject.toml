@@ -1,0 +1,15 @@
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"api/tests/*" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+pythonpath = ["api", "."]
+testpaths = ["api/tests"]
+markers = ["slow: uses the real FastEmbed model (downloads ~130MB on first run)"]

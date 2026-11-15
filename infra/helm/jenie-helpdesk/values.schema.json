@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "config": {
+      "type": "object",
+      "properties": {
+        "llmProvider": {
+          "description": "Answer provider (LLM_PROVIDER). Keep in sync with PROVIDERS in api/app/services/answer_provider.py; the API also refuses unknown values at startup.",
+          "enum": ["mock"]
+        }
+      }
+    }
+  }
+}

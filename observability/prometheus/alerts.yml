@@ -1,0 +1,89 @@
+groups:
+  - name: jenie-api
+    rules:
+      - alert: JenieApiHighErrorRate
+        # share of requests answered with 5xx over 5m; fires only with real traffic (>0.05 req/s)
+        expr: |
+          (
+            sum(rate(jenie_http_errors_total[5m]))
+            /
+            sum(rate(jenie_http_requests_total[5m]))
+          ) > 0.05
+          and sum(rate(jenie_http_requests_total[5m])) > 0.05
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: "Jenie API 5xx error rate above 5%"
+          description: "{{ $value | humanizePercentage }} of requests failed over the last 5m."
+
+      - alert: JenieApiHighP95Latency
+        # p95 computed from the histogram buckets, not from an average
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(jenie_http_request_duration_seconds_bucket{route="/ask"}[5m]))
+          ) > 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Jenie /ask p95 latency above 1s"
+          description: "/ask p95 latency is {{ $value | humanizeDuration }} over the last 5m."
+
+      - alert: JenieApiDown
+        expr: up{job="jenie-api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Prometheus cannot scrape the Jenie API"
+          description: "Target {{ $labels.instance }} has been unreachable for 1m."
+
+      - alert: JenieRetrievalSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(jenie_rag_retrieval_duration_seconds_bucket[5m]))
+          ) > 0.5
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "RAG retrieval p95 above 500ms"
+          description: "Embedding + pgvector search p95 is {{ $value | humanizeDuration }}."
+
+  # Error-budget burn-rate alerts for the availability SLO (docs/SLO.md).
+  # SLO 99.5% -> error budget 0.5%. Burn rate = observed 5xx ratio / 0.5%.
+  # Multi-window: the long window proves it is sustained, the short one proves it is still happening.
+  - name: jenie-slo
+    rules:
+      - alert: JenieAvailabilityFastBurn
+        # 14.4x burn (ratio > 7.2%) over 1h would spend 2% of a 30-day budget in that hour
+        expr: |
+          (
+            sum(rate(jenie_http_errors_total{route="/ask"}[1h]))
+            / sum(rate(jenie_http_requests_total{route="/ask"}[1h]))
+          ) > (14.4 * 0.005)
+          and
+          (
+            sum(rate(jenie_http_errors_total{route="/ask"}[5m]))
+            / sum(rate(jenie_http_requests_total{route="/ask"}[5m]))
+          ) > (14.4 * 0.005)
+        for: 2m
+        labels: {severity: critical, slo: availability}
+        annotations:
+          summary: "/ask availability SLO: fast error-budget burn (>14.4x)"
+          description: "5xx ratio over 1h is {{ $value | humanizePercentage }} (budget allows 0.5%)."
+
+      - alert: JenieAvailabilitySlowBurn
+        # 6x burn (ratio > 3%) over 6h would spend 5% of a 30-day budget in that window
+        expr: |
+          (
+            sum(rate(jenie_http_errors_total{route="/ask"}[6h]))
+            / sum(rate(jenie_http_requests_total{route="/ask"}[6h]))
+          ) > (6 * 0.005)
+          and
+          (
+            sum(rate(jenie_http_errors_total{route="/ask"}[30m]))
+            / sum(rate(jenie_http_requests_total{route="/ask"}[30m]))
+          ) > (6 * 0.005)
+        for: 15m
+        labels: {severity: warning, slo: availability}
+        annotations:
+          summary: "/ask availability SLO: slow error-budget burn (>6x)"
+          description: "5xx ratio over 6h is {{ $value | humanizePercentage }} (budget allows 0.5%)."

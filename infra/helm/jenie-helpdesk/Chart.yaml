@@ -1,0 +1,6 @@
+apiVersion: v2
+name: jenie-helpdesk
+description: Jenie Helpdesk AI - FastAPI RAG API, one-shot indexer Job and a demo PostgreSQL+pgvector
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
